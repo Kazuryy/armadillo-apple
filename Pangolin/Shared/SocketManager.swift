@@ -40,9 +40,9 @@ class SocketManager {
     /// directly, since that's a same-process connection unaffected by the path length issue.
     private let messageTransport: ((Data) async throws -> Data)?
 
-    private let logger: OSLog = {
+    private let logger: PangolinLog = {
         let subsystem = Bundle.main.bundleIdentifier ?? "net.pangolin.Pangolin"
-        return OSLog(subsystem: subsystem, category: "SocketManager")
+        return PangolinLog(subsystem: subsystem, category: "SocketManager")
     }()
 
     init(
@@ -123,6 +123,18 @@ class SocketManager {
         return try await performRequest(method: "PUT", path: "/metadata", body: bodyData)
     }
 
+    /// This device's DNS block page certificate authority, in PEM form. Only present while
+    /// the org blocks domains that get a block page.
+    func getBlockPageCA() async throws -> Data {
+        return try await performRawRequest(method: "GET", path: "/blockpage/ca", body: nil)
+    }
+
+    /// Asks olm to check again whether the system trusts the block page CA, after the app
+    /// added it, and returns the new block page state.
+    func recheckBlockPage() async throws -> BlockPageStatus {
+        return try await performRequest(method: "POST", path: "/blockpage/recheck", body: nil)
+    }
+
     // MARK: - Private Methods
 
     private func performRequest<T: Decodable>(
@@ -130,6 +142,29 @@ class SocketManager {
         path: String,
         body: Data?
     ) async throws -> T {
+        let responseBody = try await performRawRequest(method: method, path: path, body: body)
+
+        // Decode JSON response
+        do {
+            let decoder = JSONDecoder()
+            return try decoder.decode(T.self, from: responseBody)
+        } catch {
+            os_log(
+                "JSON decode error: %{public}@", log: logger, type: .error,
+                error.localizedDescription)
+            if let bodyString = String(data: responseBody, encoding: .utf8) {
+                os_log("Failed to decode body: %{public}@", log: logger, type: .error, bodyString)
+            }
+            throw SocketError.decodingError(error)
+        }
+    }
+
+    /// Sends a request and returns the response body of a 2xx answer.
+    private func performRawRequest(
+        method: String,
+        path: String,
+        body: Data?
+    ) async throws -> Data {
         // Check if socket exists (not meaningful when relaying through the extension via
         // messageTransport, since the socket lives in the extension's own process)
         if messageTransport == nil {
@@ -174,19 +209,7 @@ class SocketManager {
             throw SocketError.httpError(statusCode, errorMessage)
         }
 
-        // Decode JSON response
-        do {
-            let decoder = JSONDecoder()
-            return try decoder.decode(T.self, from: responseBody)
-        } catch {
-            os_log(
-                "JSON decode error: %{public}@", log: logger, type: .error,
-                error.localizedDescription)
-            if let bodyString = String(data: responseBody, encoding: .utf8) {
-                os_log("Failed to decode body: %{public}@", log: logger, type: .error, bodyString)
-            }
-            throw SocketError.decodingError(error)
-        }
+        return responseBody
     }
 
     private func connectAndSend(requestData: Data) async throws -> Data {

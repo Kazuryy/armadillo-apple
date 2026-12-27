@@ -32,9 +32,9 @@ class AuthManager: ObservableObject {
 
     private var deviceAuthTask: Task<Void, Error>?
 
-    private let logger: OSLog = {
+    private let logger: PangolinLog = {
         let subsystem = Bundle.main.bundleIdentifier ?? "net.pangolin.Pangolin"
-        return OSLog(subsystem: subsystem, category: "AuthManager")
+        return PangolinLog(subsystem: subsystem, category: "AuthManager")
     }()
 
     init(
@@ -341,6 +341,10 @@ class AuthManager: ObservableObject {
             // system start does not keep the previous account's config.
             if let tunnelManager {
                 await ensureOlmCredentials(userId: user.userId)
+                // The org changed, so Settings must show (and save to) the new one.
+                await tunnelManager.refreshClientSettings()
+                tunnelManager.reloadSavedExitNode()
+                await tunnelManager.refreshExitNodes()
                 await tunnelManager.refreshProviderConfigurationIfOnDemandEnabled()
             }
         }.value
@@ -485,6 +489,10 @@ class AuthManager: ObservableObject {
             apiClient.updateSessionToken(nil)
             apiClient.updateBaseURL(accountToSwitchTo.hostname)
             errorMessage = "No session token found for this account. Please log in again."
+            restoreCachedOrganization(from: accountToSwitchTo)
+            // Can't reach the server: loads the org's cached administrator settings instead.
+            await tunnelManager?.refreshClientSettings()
+            tunnelManager?.reloadSavedExitNode()
             return
         }
         
@@ -514,6 +522,9 @@ class AuthManager: ObservableObject {
             isServerDown = true
             errorMessage = "The server appears to be down."
             restoreCachedOrganization(from: accountToSwitchTo)
+            // Can't reach the server: loads the org's cached administrator settings instead.
+            await tunnelManager?.refreshClientSettings()
+            tunnelManager?.reloadSavedExitNode()
             // currentUser is already cleared above, so UI will show account email
             return
         }
@@ -559,6 +570,16 @@ class AuthManager: ObservableObject {
             selectedOrgId = accountToSwitchTo.orgId
             accountManager.setUserOrganization(userId: userId, orgId: selectedOrgId)
             restoreCachedOrganization(from: accountToSwitchTo)
+        }
+
+        // Restore this account/org's last exit node into the tunnel manager cache and refresh
+        // the available list so the picker doesn't stay stuck on the previous account's choice.
+        if let tunnelManager = tunnelManager {
+            // The org changed with the account, so Settings must show (and save to) the new
+            // one, with its administrator's settings.
+            await tunnelManager.refreshClientSettings()
+            tunnelManager.reloadSavedExitNode()
+            await tunnelManager.refreshExitNodes()
         }
         
         // Fetch server info (non-fatal if it fails)
@@ -680,15 +701,15 @@ class AuthManager: ObservableObject {
 
         currentOrg = org
 
-        // Switch org in tunnel if connected
+        // Persist org first so exit-node lookups keyed by orgId see the right context.
+        accountManager.setUserOrganization(userId: currentUser.userId, orgId: org.orgId)
+
+        // Switch org in the tunnel if connected, then restore this org's saved exit node
+        // (without overwriting other orgs' choices) and refresh the picker list.
         if let tunnelManager = tunnelManager {
             await tunnelManager.switchOrg(orgId: org.orgId)
-            await tunnelManager.refreshExitNodes()
+            await tunnelManager.syncExitNodeAfterOrgSwitch()
         }
-
-        // If access is granted and the tunnel switches,
-        // proceed with persisting the selection
-        accountManager.setUserOrganization(userId: currentUser.userId, orgId: org.orgId)
     }
 
     func ensureOlmCredentials(userId: String) async {
@@ -709,24 +730,32 @@ class AuthManager: ObservableObject {
                         os_log(
                             "OLM mismatch - returned olmId: %{public}@, userId: %{public}@, stored olmId: %{public}@",
                             log: logger, type: .error, olm.olmId, olm.userId, olmIdString)
-                        // Clear invalid credentials
                         _ = secretManager.deleteOlmCredentials(userId: userId)
                     }
                 } catch let error as APIError {
-                    if case .httpError(let statusCode, _) = error, statusCode == 401 || statusCode == 403 {
+                    if case .httpError(401, _) = error {
                         markSessionExpiredFromConnection()
                     }
-                    os_log(
-                        "Failed to verify OLM credentials: %{public}@", log: logger, type: .error,
-                        error.localizedDescription)
-                    _ = secretManager.deleteOlmCredentials(userId: userId)
+                    // 403 here means the stored OLM belongs to someone else (e.g. the server's
+                    // data was reset or it was reassigned), not that the session expired: the
+                    // session was just used to fetch the user. Treat it like a missing OLM and
+                    // recover or create one, rather than locking the account after every login.
+                    if case .httpError(let statusCode, _) = error, statusCode == 403 || statusCode == 404 {
+                        os_log(
+                            "Stored OLM is gone or not this user's (HTTP %d), discarding",
+                            log: logger, type: .default, statusCode)
+                        _ = secretManager.deleteOlmCredentials(userId: userId)
+                    } else {
+                        os_log(
+                            "Could not verify OLM credentials, keeping stored credentials: %{public}@",
+                            log: logger, type: .default, error.localizedDescription)
+                        return
+                    }
                 } catch {
-                    // If getting OLM fails, the OLM might not exist
                     os_log(
-                        "Failed to verify OLM credentials: %{public}@", log: logger, type: .error,
-                        error.localizedDescription)
-                    // Clear invalid credentials so we can try to create new ones
-                    _ = secretManager.deleteOlmCredentials(userId: userId)
+                        "Could not verify OLM credentials, keeping stored credentials: %{public}@",
+                        log: logger, type: .default, error.localizedDescription)
+                    return
                 }
             } else {
                 // No olmId found, clear credentials
@@ -748,9 +777,26 @@ class AuthManager: ObservableObject {
 
                 return
             }
-
+            os_log(
+                "No platform fingerprint available for OLM recovery",
+                log: logger, type: .error)
+            return
+        } catch let error as APIError {
+            if case .httpError(404, _) = error {
+                os_log(
+                    "No OLM matches this device fingerprint, creating a new one",
+                    log: logger, type: .info)
+            } else {
+                os_log(
+                    "Failed to recover OLM from fingerprint: %{public}@",
+                    log: logger, type: .error, error.localizedDescription)
+                return
+            }
         } catch {
-
+            os_log(
+                "Failed to recover OLM from fingerprint: %{public}@",
+                log: logger, type: .error, error.localizedDescription)
+            return
         }
 
         // If credentials don't exist or were cleared/not recovered, create new ones
@@ -859,6 +905,9 @@ class AuthManager: ObservableObject {
         sessionExpired = false
         deviceAuthCode = nil
         deviceAuthLoginURL = nil
+
+        // No org anymore: clears Settings' org banner and where changes are saved.
+        await tunnelManager?.refreshClientSettings()
     }
 
     /// Best-effort logout call for a removed account. Uses its own client so the
