@@ -54,6 +54,7 @@
 				Shared/FingerprintManager.swift,
 				Shared/IPAddressValidator.swift,
 				Shared/KeychainHelper.swift,
+				Shared/Logging/PangolinLog.swift,
 				Shared/Model/Models.swift,
 				Shared/OLMStatusManager.swift,
 				Shared/OnboardingStateManager.swift,
@@ -80,6 +81,13 @@
 				tvOS/UI/TVTextEntryView.swift,
 			);
 			target = BDD38413304026CB00ABAAE2 /* PangolinTvOS */;
+		};
+		BDD38440304026CB00ABAAE2 /* Exceptions for "Pangolin" folder in "PacketTunneltvOS" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Shared/Logging/PangolinLog.swift,
+			);
+			target = BDD38435304026CB00ABAAE2 /* PacketTunneltvOS */;
 		};
 		BDD38434304026CB00ABAAE2 /* Exceptions for "PacketTunnel" folder in "PacketTunneltvOS" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
@@ -112,6 +120,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				BDD38420304026CB00ABAAE2 /* Exceptions for "Pangolin" folder in "PangolinTvOS" target */,
+				BDD38440304026CB00ABAAE2 /* Exceptions for "Pangolin" folder in "PacketTunneltvOS" target */,
 			);
 			path = Pangolin;
 			sourceTree = "<group>";

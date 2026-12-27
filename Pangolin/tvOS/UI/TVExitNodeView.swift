@@ -46,10 +46,12 @@ struct TVExitNodeView: View {
                         .buttonStyle(TVCardButtonStyle())
                     }
                 }
-                .disabled(isWorking)
+                .disabled(isWorking || !tunnelManager.canChangeExitNode)
 
                 TVFootnote(
-                    tunnelManager.isNEConnected
+                    tunnelManager.isExitNodeLocked
+                        ? "Your administrator chose the exit node for this organization."
+                        : tunnelManager.isNEConnected
                         ? "Changes apply immediately."
                         : "Your choice is saved and applied the next time you connect.")
             }
