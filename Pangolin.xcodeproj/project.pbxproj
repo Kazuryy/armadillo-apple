@@ -54,9 +54,12 @@
 				Shared/FingerprintManager.swift,
 				Shared/IPAddressValidator.swift,
 				Shared/KeychainHelper.swift,
+				Shared/Logging/LogStore.swift,
+				Shared/Logging/PangolinLog.swift,
 				Shared/Model/Models.swift,
 				Shared/OLMStatusManager.swift,
 				Shared/OnboardingStateManager.swift,
+				Shared/PrivateResourcesModel.swift,
 				Shared/SecretManager.swift,
 				Shared/SocketManager.swift,
 				Shared/SocketPath.swift,
@@ -72,14 +75,23 @@
 				tvOS/UI/TVExitNodeView.swift,
 				tvOS/UI/TVGradientBackground.swift,
 				tvOS/UI/TVLoginView.swift,
+				tvOS/UI/TVLogsView.swift,
 				tvOS/UI/TVMainView.swift,
 				tvOS/UI/TVOnDemandView.swift,
 				tvOS/UI/TVOrganizationPickerView.swift,
 				tvOS/UI/TVPreferencesView.swift,
+				tvOS/UI/TVResourcesView.swift,
 				tvOS/UI/TVSiteStatusView.swift,
 				tvOS/UI/TVTextEntryView.swift,
 			);
 			target = BDD38413304026CB00ABAAE2 /* PangolinTvOS */;
+		};
+		BDD38440304026CB00ABAAE2 /* Exceptions for "Pangolin" folder in "PacketTunneltvOS" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Shared/Logging/PangolinLog.swift,
+			);
+			target = BDD38435304026CB00ABAAE2 /* PacketTunneltvOS */;
 		};
 		BDD38434304026CB00ABAAE2 /* Exceptions for "PacketTunnel" folder in "PacketTunneltvOS" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
@@ -112,6 +124,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				BDD38420304026CB00ABAAE2 /* Exceptions for "Pangolin" folder in "PangolinTvOS" target */,
+				BDD38440304026CB00ABAAE2 /* Exceptions for "Pangolin" folder in "PacketTunneltvOS" target */,
 			);
 			path = Pangolin;
 			sourceTree = "<group>";
@@ -419,7 +432,7 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = Pangolin/tvOS/Pangolin.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 82V4UQQ84J;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -430,7 +443,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				OTHER_LDFLAGS = "$(SRCROOT)/PangolinGo/libpangolin_tvos_arm64.a";
 				"OTHER_LDFLAGS[sdk=appletvsimulator*][arch=arm64]" = "$(SRCROOT)/PangolinGo/libpangolin_tvos_sim_arm64.a";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.kazuryy.Armadillo;
@@ -456,7 +469,7 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = Pangolin/tvOS/Pangolin.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 82V4UQQ84J;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -467,7 +480,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				OTHER_LDFLAGS = "$(SRCROOT)/PangolinGo/libpangolin_tvos_arm64.a";
 				"OTHER_LDFLAGS[sdk=appletvsimulator*][arch=arm64]" = "$(SRCROOT)/PangolinGo/libpangolin_tvos_sim_arm64.a";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.kazuryy.Armadillo;
@@ -491,7 +504,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = PacketTunnel/tvOS/PacketTunnel.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 82V4UQQ84J;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PacketTunnel/tvOS/Info.plist;
@@ -506,7 +519,7 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/PangolinGo",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				OTHER_LDFLAGS = "$(SRCROOT)/PangolinGo/libpangolin_tvos_arm64.a";
 				"OTHER_LDFLAGS[sdk=appletvsimulator*][arch=arm64]" = "$(SRCROOT)/PangolinGo/libpangolin_tvos_sim_arm64.a";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.kazuryy.Armadillo.PacketTunnel;
@@ -530,7 +543,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = PacketTunnel/tvOS/PacketTunnel.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 82V4UQQ84J;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PacketTunnel/tvOS/Info.plist;
@@ -545,7 +558,7 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/PangolinGo",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				OTHER_LDFLAGS = "$(SRCROOT)/PangolinGo/libpangolin_tvos_arm64.a";
 				"OTHER_LDFLAGS[sdk=appletvsimulator*][arch=arm64]" = "$(SRCROOT)/PangolinGo/libpangolin_tvos_sim_arm64.a";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.kazuryy.Armadillo.PacketTunnel;

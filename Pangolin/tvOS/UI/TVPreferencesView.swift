@@ -28,9 +28,26 @@ struct TVPreferencesView: View {
         return model.localizedInterfaceDescription
     }
 
+    /// The settings the organization's administrator manages. Those rows can't be changed.
+    private var managed: ClientSettings? {
+        configManager.serverSettings
+    }
+
+    private var managesShownSetting: Bool {
+        guard let managed else { return false }
+        return managed.overrideDns != nil || managed.tunnelDns != nil || managed.managesUpstreamDNS
+            || managed.exitNodeTakesPrecedence != nil || managed.mtu != nil
+    }
+
     var body: some View {
         TVScreen(title: "Settings") {
             VStack(spacing: 16) {
+                if managesShownSetting {
+                    TVMessageCard(
+                        systemImage: "lock.fill",
+                        text: "Your administrator manages some of these settings. You can't change them here.")
+                }
+
                 TVSectionHeader("Connection")
 
                 NavigationLink {
@@ -50,6 +67,7 @@ struct TVPreferencesView: View {
                     systemImage: "network",
                     title: "Enable Aliases (DNS Override)",
                     isOn: dnsOverride)
+                    .disabled(managed?.overrideDns != nil)
                 TVFootnote(
                     "Resolves your internal resources and aliases with Pangolin's DNS. Anything that is not a Pangolin resource is forwarded to the upstream DNS server below.")
 
@@ -57,7 +75,7 @@ struct TVPreferencesView: View {
                     systemImage: "lock.shield",
                     title: "DNS Over Tunnel",
                     isOn: dnsOverTunnel)
-                    .disabled(!dnsOverride.wrappedValue)
+                    .disabled(!dnsOverride.wrappedValue || managed?.tunnelDns != nil)
                 TVFootnote(
                     "Sends DNS queries through the tunnel. Define the DNS server as a Pangolin resource and enter its address as an upstream DNS server.")
 
@@ -78,6 +96,7 @@ struct TVPreferencesView: View {
                     systemImage: "arrow.triangle.branch",
                     title: "Exit Node Takes Precedence Over Resources",
                     isOn: exitNodeTakesPrecedence)
+                    .disabled(managed?.exitNodeTakesPrecedence != nil)
                 TVFootnote(
                     "Routes for individual resources are not added and their aliases are not resolved, so all traffic goes through the exit node.")
 
@@ -103,10 +122,18 @@ struct TVPreferencesView: View {
                         showsChevron: true)
                 }
                 .buttonStyle(TVCardButtonStyle())
+                .disabled(managed?.mtu != nil)
 
                 TVFootnote("Leave the field empty to go back to the default. MTU changes apply the next time you connect.")
 
                 TVSectionHeader("About")
+
+                NavigationLink {
+                    TVLogsView()
+                } label: {
+                    TVRowLabel(systemImage: "doc.text", title: "Logs", showsChevron: true)
+                }
+                .buttonStyle(TVCardButtonStyle())
 
                 NavigationLink {
                     TVAboutView()
@@ -117,6 +144,9 @@ struct TVPreferencesView: View {
                 }
                 .buttonStyle(TVCardButtonStyle())
             }
+        }
+        .task {
+            await tunnelManager.pollClientSettings()
         }
     }
 
@@ -141,5 +171,6 @@ struct TVPreferencesView: View {
                 showsChevron: true)
         }
         .buttonStyle(TVCardButtonStyle())
+        .disabled(managed?.managesUpstreamDNS == true)
     }
 }

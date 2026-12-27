@@ -136,6 +136,16 @@ struct TVMainView: View {
                         showsChevron: true)
                 }
                 .buttonStyle(TVCardButtonStyle())
+
+                NavigationLink {
+                    TVResourcesView(authManager: authManager, tunnelManager: tunnelManager)
+                } label: {
+                    TVRowLabel(
+                        systemImage: "square.stack.3d.up.fill",
+                        title: "Resources",
+                        showsChevron: true)
+                }
+                .buttonStyle(TVCardButtonStyle())
             }
 
             if tunnelStatus == .connected {

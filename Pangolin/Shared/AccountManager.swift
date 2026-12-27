@@ -22,9 +22,9 @@ class AccountManager: ObservableObject {
         store.activeUserId
     }
 
-    private let logger: OSLog = {
+    private let logger: PangolinLog = {
         let subsystem = Bundle.main.bundleIdentifier ?? "net.pangolin.Pangolin"
-        return OSLog(subsystem: subsystem, category: "AccountManager")
+        return PangolinLog(subsystem: subsystem, category: "AccountManager")
     }()
 
     init() {
@@ -48,6 +48,7 @@ class AccountManager: ObservableObject {
 
             do {
                 store = try JSONDecoder().decode(AccountStore.self, from: data)
+                store.accounts = store.accounts.mapValues { $0.movingExitNodeToOrgSettings() }
             } catch {
                 os_log(
                     "Error loading account store: %{public}@", log: logger, type: .error,
@@ -107,6 +108,13 @@ class AccountManager: ObservableObject {
     }
 
     func addAccount(_ account: Account, makeActive: Bool = false) {
+        var account = account
+        // Re-login replaces the Account struct; keep any previously saved per-org settings.
+        if let existing = store.accounts[account.userId],
+            let settings = existing.orgSettings, !settings.isEmpty
+        {
+            account.orgSettings = settings
+        }
         store.accounts[account.userId] = account
 
         if makeActive {
@@ -134,19 +142,50 @@ class AccountManager: ObservableObject {
 
         _ = save()
     }
-    
-    /// The resource ID of userId's selected exit node, or nil if none is selected or the
-    /// account doesn't exist.
-    func getExitNode(userId: String) -> Int? {
-        return store.accounts[userId]?.exitNodeResourceId
+
+    /// Settings for an org under the given account, or empty defaults if none are stored /
+    /// the account is missing.
+    func getOrgSettings(userId: String, orgId: String) -> Account.OrgSettings {
+        store.accounts[userId]?.orgSettings?[orgId] ?? Account.OrgSettings()
     }
 
-    /// Records the selected exit node (a gateway resource) for userId; a nil resourceId clears it.
-    func setExitNode(userId: String, resourceId: Int?) {
-        if var account = store.accounts[userId] {
-            account.exitNodeResourceId = resourceId
-            store.accounts[userId] = account
-            _ = save()
+    /// Updates settings for an org under the given account. Empty settings remove that
+    /// org's entry. Org IDs are only unique within the account, so the map lives on Account.
+    func updateOrgSettings(
+        userId: String, orgId: String, _ body: (inout Account.OrgSettings) -> Void
+    ) {
+        guard var account = store.accounts[userId] else { return }
+
+        var settings = account.orgSettings ?? [:]
+        var org = settings[orgId] ?? Account.OrgSettings()
+        body(&org)
+        if org.isEmpty {
+            settings.removeValue(forKey: orgId)
+        } else {
+            settings[orgId] = org
+        }
+        account.orgSettings = settings.isEmpty ? nil : settings
+        store.accounts[userId] = account
+        _ = save()
+    }
+
+    func getServerSettings(userId: String, orgId: String) -> ClientSettings? {
+        getOrgSettings(userId: userId, orgId: orgId).serverSettings
+    }
+
+    func setServerSettings(userId: String, orgId: String, settings: ClientSettings?) {
+        updateOrgSettings(userId: userId, orgId: orgId) { orgSettings in
+            orgSettings.serverSettings = settings
+        }
+    }
+
+    func getExitNode(userId: String, orgId: String) -> Int? {
+        getOrgSettings(userId: userId, orgId: orgId).exitNodeResourceId
+    }
+
+    func setExitNode(userId: String, orgId: String, resourceId: Int?) {
+        updateOrgSettings(userId: userId, orgId: orgId) { settings in
+            settings.exitNodeResourceId = resourceId
         }
     }
 
