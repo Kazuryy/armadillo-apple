@@ -449,6 +449,8 @@ struct SocketStatusResponse: Codable, Equatable {
     let gatewaySiteIds: [Int]?
     /// DNS block page state; present only while the org blocks domains that get a block page.
     let blockPage: BlockPageStatus?
+    /// DNS lookups refused by the org's blocklist since the tunnel started. Left out while zero.
+    let dnsBlocked: Int?
 }
 
 /// Whether browsers opening a blocked domain see Pangolin's block page. Over HTTPS that needs

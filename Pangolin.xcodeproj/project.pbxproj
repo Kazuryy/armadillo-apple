@@ -58,6 +58,7 @@
 				Shared/Model/Models.swift,
 				Shared/OLMStatusManager.swift,
 				Shared/OnboardingStateManager.swift,
+				Shared/PrivateResourcesModel.swift,
 				Shared/SecretManager.swift,
 				Shared/SocketManager.swift,
 				Shared/SocketPath.swift,
@@ -77,6 +78,7 @@
 				tvOS/UI/TVOnDemandView.swift,
 				tvOS/UI/TVOrganizationPickerView.swift,
 				tvOS/UI/TVPreferencesView.swift,
+				tvOS/UI/TVResourcesView.swift,
 				tvOS/UI/TVSiteStatusView.swift,
 				tvOS/UI/TVTextEntryView.swift,
 			);
