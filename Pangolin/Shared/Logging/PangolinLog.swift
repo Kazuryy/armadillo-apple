@@ -72,8 +72,7 @@ nonisolated enum LogFiles {
         #elseif os(iOS)
         return appGroupLogsDirectory?.appendingPathComponent("tunnel.log")
         #else
-        // tvOS has no Logs view, so nothing is written to disk.
-        return nil
+        return appGroupLogsDirectory?.appendingPathComponent("tunnel.log")
         #endif
     }
 
@@ -85,8 +84,7 @@ nonisolated enum LogFiles {
         #elseif os(iOS)
         return appGroupLogsDirectory?.appendingPathComponent("app.log")
         #else
-        // tvOS has no Logs view, so nothing is written to disk.
-        return nil
+        return appGroupLogsDirectory?.appendingPathComponent("app.log")
         #endif
     }
 
@@ -104,6 +102,14 @@ nonisolated enum LogFiles {
         FileManager.default
             .containerURL(forSecurityApplicationGroupIdentifier: "group.net.pangolin.Pangolin")?
             .appendingPathComponent("Logs", isDirectory: true)
+    }
+    #elseif os(tvOS)
+    /// tvOS only allows writing to the caches of the app group container. The system may empty
+    /// them when storage runs low, which is fine for logs.
+    private static var appGroupLogsDirectory: URL? {
+        FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: "group.dev.kazuryy.Pangolin")?
+            .appendingPathComponent("Library/Caches/Logs", isDirectory: true)
     }
     #endif
 }

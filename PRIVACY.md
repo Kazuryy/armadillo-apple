@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: August 29, 2026_
+_Last updated: December 27, 2026_
 
 Armadillo is an independent tvOS client for [Pangolin](https://github.com/fosrl/pangolin). This policy explains what data Armadillo handles.
 
@@ -17,6 +17,8 @@ To connect to your Pangolin network, Armadillo stores the following locally on y
 - Your organization and site selection
 
 This data never leaves your device except to communicate directly with the Pangolin server you configure — it is not sent to the developer or to any third party.
+
+Armadillo also keeps recent log messages in its cache on your Apple TV, so you can read them in Settings > Logs. They can include server addresses, site names and connection errors. Old messages are deleted as new ones arrive, and the logs are never sent to the developer or to any third party.
 
 ## Data sent to your Pangolin server
 

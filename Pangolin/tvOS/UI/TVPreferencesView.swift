@@ -129,6 +129,13 @@ struct TVPreferencesView: View {
                 TVSectionHeader("About")
 
                 NavigationLink {
+                    TVLogsView()
+                } label: {
+                    TVRowLabel(systemImage: "doc.text", title: "Logs", showsChevron: true)
+                }
+                .buttonStyle(TVCardButtonStyle())
+
+                NavigationLink {
                     TVAboutView()
                 } label: {
                     TVRowLabel(
