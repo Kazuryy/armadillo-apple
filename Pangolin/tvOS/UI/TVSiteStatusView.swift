@@ -39,6 +39,15 @@ struct TVSiteStatusView: View {
                             row(for: item)
                         }
                     }
+                    if let blocked = olmStatus.socketStatus?.dnsBlocked, blocked > 0 {
+                        TVInfoCard {
+                            TVRowLabel(
+                                systemImage: "shield.lefthalf.filled",
+                                title: "Blocked DNS lookups",
+                                subtitle: "Since the tunnel started",
+                                value: blocked.formatted())
+                        }
+                    }
                 }
             }
         }

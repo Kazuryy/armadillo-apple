@@ -38,6 +38,10 @@ struct Config: Codable {
     /// SSIDs for only/except modes.
     var onDemandSSIDs: [String]?
 
+    /// Per-org overrides, keyed by org ID. Precedence when connecting to an org: server
+    /// settings, then its entry here, then the global settings above.
+    var orgs: [String: OrgConfig]?
+
     enum CodingKeys: String, CodingKey {
         case dnsOverrideEnabled
         case dnsTunnelEnabled
@@ -54,12 +58,98 @@ struct Config: Codable {
         case onDemandSSIDOption
         case onDemandSSIDs
         case sessionCookieName
+        case orgs
     }
+}
+
+/// The `orgs` section of pangolin.json: the settings of `Config` that can be set per org, plus
+/// `exitNodeResourceId`. An exit node only means something within one org, so it has no global
+/// equivalent.
+struct OrgConfig: Codable {
+    var dnsOverrideEnabled: Bool?
+    var dnsTunnelEnabled: Bool?
+    var primaryDNSServer: String?
+    var secondaryDNSServer: String?
+    var tunnelMTU: Int?
+    var matchDomains: [String]?
+    var exitNodeTakesPrecedence: Bool?
+    var exitNodeResourceId: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case dnsOverrideEnabled
+        case dnsTunnelEnabled
+        case primaryDNSServer
+        case secondaryDNSServer
+        case tunnelMTU
+        case matchDomains = "dnsMatchDomains"
+        case exitNodeTakesPrecedence
+        case exitNodeResourceId
+    }
+
+    /// Whether any of the settings the user can switch between all organizations and this org's
+    /// own are set here.
+    var hasOwnSettings: Bool {
+        dnsOverrideEnabled != nil || dnsTunnelEnabled != nil || primaryDNSServer != nil
+            || secondaryDNSServer != nil || tunnelMTU != nil || exitNodeTakesPrecedence != nil
+    }
+
+    var isEmpty: Bool {
+        dnsOverrideEnabled == nil && dnsTunnelEnabled == nil && primaryDNSServer == nil
+            && secondaryDNSServer == nil && tunnelMTU == nil && matchDomains == nil
+            && exitNodeTakesPrecedence == nil && exitNodeResourceId == nil
+    }
+}
+
+/// The server's GET /org/:orgId/my-client-settings response. A nil field isn't managed by the
+/// server.
+struct ClientSettings: Codable, Hashable {
+    var overrideDns: Bool?
+    var mtu: Int?
+    var tunnelDns: Bool?
+    var primaryDns: String?
+    var secondaryDns: String?
+    var exitNodeTakesPrecedence: Bool?
+    var exitNodeSiteResourceId: Int?
+    var exitNodeLocked: Bool?
+    var matchDomains: [String]?
+    var preferLocalRoutes: Bool?
+
+    /// The exit node the server forces, or nil if it forces none.
+    var lockedExitNode: Int? {
+        exitNodeLocked == true ? exitNodeSiteResourceId : nil
+    }
+
+    /// The upstream DNS servers are managed together, since they form one list.
+    var managesUpstreamDNS: Bool {
+        primaryDns != nil || secondaryDns != nil
+    }
+}
+
+struct MyClientSettingsResponse: Codable {
+    let settings: ClientSettings?
+}
+
+/// Where a change to a setting that can differ per org is saved.
+enum SettingsScope {
+    case global
+    case org
 }
 
 // MARK: - Account Types
 
 struct Account: Identifiable, Codable, Hashable {
+    struct OrgSettings: Codable, Hashable {
+        var exitNodeResourceId: Int? = nil
+        /// The settings the org's server manages for this user, as last fetched from it.
+        /// Refreshed on every connect and when Settings opens; only kept here so they still
+        /// apply if the server can't be reached.
+        var serverSettings: ClientSettings? = nil
+
+        var isEmpty: Bool {
+            exitNodeResourceId == nil && serverSettings == nil
+        }
+    }
+
     var id: String { userId }
 
     let userId: String
@@ -68,12 +158,20 @@ struct Account: Identifiable, Codable, Hashable {
     var orgId: String
     var username: String?
     var name: String?
-    /// The exit node (a gateway-mode site resource) selected for this account, re-applied on
-    /// the next connect. It can differ per account, so it's stored here rather than on the root
-    /// config, and it belongs to the account's currently selected org (orgId above). Only the
-    /// resource ID is stored (not the niceId, which can be renamed); its sites are looked up
-    /// from the server on every connect so they can't go stale.
-    var exitNodeResourceId: Int?
+    var orgSettings: [String: OrgSettings]? = nil
+    /// Where Armadillo 1.0.0 saved the exit node, for the org in `orgId`.
+    var exitNodeResourceId: Int? = nil
+
+    /// Moves the exit node saved by 1.0.0 to its org, so an update does not silently stop
+    /// using it.
+    func movingExitNodeToOrgSettings() -> Account {
+        guard let exitNodeResourceId else { return self }
+        var account = self
+        account.orgSettings = account.orgSettings ?? [:]
+        account.orgSettings?[orgId, default: OrgSettings()].exitNodeResourceId = exitNodeResourceId
+        account.exitNodeResourceId = nil
+        return account
+    }
 }
 
 extension Account {
@@ -349,6 +447,25 @@ struct SocketStatusResponse: Codable, Equatable {
     let gatewayActive: Bool?
     let gatewaySiteResourceId: Int?
     let gatewaySiteIds: [Int]?
+    /// DNS block page state; present only while the org blocks domains that get a block page.
+    let blockPage: BlockPageStatus?
+    /// DNS lookups refused by the org's blocklist since the tunnel started. Left out while zero.
+    let dnsBlocked: Int?
+}
+
+/// Whether browsers opening a blocked domain see Pangolin's block page. Over HTTPS that needs
+/// the system to trust this device's block page certificate authority, which the macOS app
+/// installs with the user's approval (see BlockPageTrustManager).
+struct BlockPageStatus: Codable, Equatable {
+    /// Blocked domains go to the block page; when false their lookups fail instead.
+    let active: Bool
+    /// The system trusts the block page CA.
+    let trusted: Bool
+    let caPath: String?
+    /// Why the block page is off, if it is.
+    let error: String?
+    /// The CA exists but is not trusted yet, so installing it would turn the block page on.
+    let needsTrust: Bool?
 }
 
 struct SocketPeer: Codable, Equatable {
@@ -555,4 +672,117 @@ struct ServerInfo: Codable {
     let build: String  // "oss" | "enterprise" | "saas"
     let enterpriseLicenseValid: Bool
     let enterpriseLicenseType: String?
+}
+
+// MARK: - Resource Launcher
+
+struct LauncherLabel: Codable, Equatable, Hashable {
+    let labelId: Int
+    let name: String
+    let color: String
+}
+
+struct LauncherSiteInfo: Codable, Equatable, Hashable, Identifiable {
+    var id: Int { siteId }
+
+    let siteId: Int
+    let name: String
+    let niceId: String
+    let type: String
+    let online: Bool?
+}
+
+/// A resource from the launcher API. `resourceType` is "site" for private resources and
+/// "public" for public ones.
+struct LauncherResource: Codable, Equatable, Identifiable {
+    var id: String { launcherResourceKey }
+
+    let launcherResourceKey: String
+    let resourceType: String
+    let resourceId: Int
+    let siteResourceId: Int?
+    let niceId: String
+    let name: String
+    let accessDisplay: String
+    let accessCopyValue: String
+    let accessUrl: String?
+    let enabled: Bool
+    let mode: String
+    /// Private resources only, and missing from older servers.
+    let alias: String?
+    /// "push" means SSH takes no user prefix. Missing from older servers.
+    let pamMode: String?
+    let labels: [LauncherLabel]
+    let sites: [LauncherSiteInfo]
+
+    var isPrivate: Bool { resourceType == "site" }
+
+    /// The command that opens an SSH session to this resource, as the web launcher shows it:
+    /// `pangolin ssh [user@]<alias or identifier>`. Nil unless it's an SSH resource.
+    var sshCommand: String? {
+        guard mode == "ssh" else { return nil }
+        let alias = alias?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let target = (alias?.isEmpty == false ? alias : nil) ?? niceId
+        return "pangolin ssh " + (pamMode == "push" ? target : "user@\(target)")
+    }
+
+    /// Exit nodes route all traffic, so they have no address of their own.
+    var isExitNode: Bool { mode == "gateway" }
+
+    /// The address to show, or nil when there's none.
+    var displayAddress: String? {
+        if isExitNode { return "Routes all traffic" }
+        return accessDisplay.isEmpty ? nil : accessDisplay
+    }
+
+    /// A web link to open in the browser. Other kinds of address are only copied.
+    var browserURL: URL? {
+        guard let accessUrl, let url = URL(string: accessUrl),
+            let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https"
+        else { return nil }
+        return url
+    }
+
+    /// Sites as listed in the details: online first, then by name.
+    var sitesForDisplay: [LauncherSiteInfo] {
+        sites.sorted { a, b in
+            let aOnline = a.online == true
+            let bOnline = b.online == true
+            if aOnline != bOnline { return aOnline }
+            return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+        }
+    }
+
+    var onlineSiteCount: Int {
+        sites.filter { $0.online == true }.count
+    }
+
+    /// "3 Sites · 2 Online", or "Sites" when there are none.
+    var sitesSummary: String {
+        guard !sites.isEmpty else { return "Sites" }
+        let noun = sites.count == 1 ? "1 Site" : "\(sites.count) Sites"
+        return "\(noun) · \(onlineSiteCount) Online"
+    }
+
+    /// This resource as an exit node to select, or nil if it isn't one. The org's exit node
+    /// list (`available`) is what the picker connects with; the launcher's copy of the
+    /// resource stands in only until that list has loaded.
+    func exitNode(in available: [SiteResource]) -> SiteResource? {
+        guard isExitNode, let siteResourceId else { return nil }
+        return available.first(where: { $0.siteResourceId == siteResourceId })
+            ?? SiteResource(
+                siteResourceId: siteResourceId, niceId: niceId, name: name, mode: mode,
+                enabled: enabled, siteIds: sites.map(\.siteId))
+    }
+}
+
+struct LauncherPagination: Codable, Equatable {
+    let total: Int
+    let page: Int
+    let pageSize: Int
+}
+
+struct ListLauncherResourcesResponse: Codable {
+    let resources: [LauncherResource]
+    let pagination: LauncherPagination
 }
