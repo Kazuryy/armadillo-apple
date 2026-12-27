@@ -182,13 +182,21 @@ class AuthManager: ObservableObject {
                     // Check for cancellation
                     try Task.checkCancellation()
 
-                    try await Task.sleep(nanoseconds: 1_000_000_000)  // 1 second
+                    // The server allows 60 polls per minute for each code.
+                    try await Task.sleep(nanoseconds: 2_000_000_000)
 
                     // Check for cancellation again after sleep
                     try Task.checkCancellation()
 
-                    let (pollResponse, token) = try await loginApiClient.pollDeviceAuth(
-                        code: code, hostnameOverride: hostnameOverride)
+                    let pollResponse: DeviceAuthPollResponse
+                    let token: String?
+                    do {
+                        (pollResponse, token) = try await loginApiClient.pollDeviceAuth(
+                            code: code, hostnameOverride: hostnameOverride)
+                    } catch APIError.httpError(429, _) {
+                        // The code is still valid, so keep waiting instead of failing the login.
+                        continue
+                    }
 
                     if pollResponse.verified {
                         verified = true
